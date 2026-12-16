@@ -198,4 +198,48 @@ describe('updateOPFWithDuration', () => {
 
     expect(twice).toBe(once);
   });
+
+  it('replaces duration metas when the whole OPF is on one line', async () => {
+    const opf = `<?xml version="1.0" encoding="UTF-8"?><package version="3.0"><metadata><dc:title>Test</dc:title><meta property="media:duration" refines="#smil1">00:00:09.00</meta><meta property="media:duration">00:00:09.00</meta></metadata><manifest><item id="smil1" href="smil1.smil"/></manifest><spine><itemref idref="ch1"/></spine></package>`;
+
+    const updated = await updateOPFWithDuration(opf, new Map([['smil1', 5]]));
+
+    expect(updated.match(/property="media:duration"/g)).toHaveLength(2);
+    expect(updated).toContain('refines="#smil1">00:00:05.00</meta>');
+    expect(updated).toContain('<manifest><item id="smil1" href="smil1.smil"/></manifest>');
+    expect(updated).toContain('<spine><itemref idref="ch1"/></spine></package>');
+  });
+
+  it('keeps markup that shares a line with a duration meta', async () => {
+    const opf = `<?xml version="1.0" encoding="UTF-8"?>
+<package>
+  <metadata>
+    <dc:title>Test</dc:title>
+    <meta property="media:duration" refines="#smil1">00:00:09.00</meta></metadata><manifest><item id="smil1" href="smil1.smil"/></manifest><spine/>
+</package>`;
+
+    const updated = await updateOPFWithDuration(opf, new Map([['smil1', 5]]));
+
+    expect(updated.match(/property="media:duration"/g)).toHaveLength(2);
+    expect(updated).toContain('</metadata><manifest><item id="smil1" href="smil1.smil"/></manifest><spine/>');
+    expect(updated).toContain('</package>');
+  });
+
+  it('removes multiline and self-closing duration metas with any attribute order', async () => {
+    const opf = `<package>
+  <metadata>
+    <meta
+      refines="#smil1"
+      property="media:duration">00:00:09.00</meta>
+    <meta refines='#smil2' property='media:duration'/>
+  </metadata>
+</package>`;
+
+    const updated = await updateOPFWithDuration(opf, new Map([['smil1', 5], ['smil2', 3]]));
+
+    expect(updated.match(/property=["']media:duration["']/g)).toHaveLength(3);
+    expect(updated).toContain('refines="#smil1">00:00:05.00</meta>');
+    expect(updated).toContain('refines="#smil2">00:00:03.00</meta>');
+    expect(updated).toContain('>00:00:08.00</meta>');
+  });
 });

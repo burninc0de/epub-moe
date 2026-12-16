@@ -17,34 +17,16 @@ export const clipSignature = (fragments: SMILFragment[]): string =>
     .map(f => `${f.clipBegin}:${f.clipEnd}`)
     .join('|');
 
-const isDurationMetaStart = (line: string) =>
-  /^\s*<meta\b/.test(line) && line.includes('property="media:duration"');
+const durationMetaElement = String.raw`<meta\b(?=[^>]*\bproperty\s*=\s*(["'])media:duration\1)[^>]*(?:\/>|>[\s\S]*?<\/meta\s*>)`;
+const wholeLineDurationMeta = new RegExp(String.raw`^[ \t]*${durationMetaElement}[ \t]*(?:\r?\n|$)`, 'gm');
+const inlineDurationMeta = new RegExp(durationMetaElement, 'g');
 
-/** Removes whole meta lines, so a second export does not leave blank lines behind. */
-const stripDurationMetas = (content: string, eol: string): string => {
-  const kept: string[] = [];
-  let insideMeta = false;
-
-  for (const line of content.split(/\r?\n/)) {
-    if (insideMeta) {
-      insideMeta = !line.includes('</meta>');
-      continue;
-    }
-
-    if (isDurationMetaStart(line)) {
-      insideMeta = !line.includes('</meta>') && !line.trimEnd().endsWith('/>');
-      continue;
-    }
-
-    kept.push(line);
-  }
-
-  return kept.join(eol);
-};
+const stripDurationMetas = (content: string): string =>
+  content.replace(wholeLineDurationMeta, '').replace(inlineDurationMeta, '');
 
 export const updateOPFWithDuration = async (opfContent: string, mediaDurations: Map<string, number>): Promise<string> => {
   const eol = opfContent.includes('\r\n') ? '\r\n' : '\n';
-  const withoutDurations = stripDurationMetas(opfContent, eol);
+  const withoutDurations = stripDurationMetas(opfContent);
 
   let totalDuration = 0;
   const mediaDurationEntries: string[] = [];
